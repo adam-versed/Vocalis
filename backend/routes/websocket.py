@@ -66,9 +66,9 @@ class WebSocketManager:
     
     def __init__(
         self,
-        transcriber: WhisperTranscriber,
-        llm_client: LLMClient,
-        tts_client: TTSClient
+        transcriber,
+        llm_client: Optional[LLMClient],
+        tts_client: Optional[TTSClient]
     ):
         """
         Initialize the WebSocket manager.
@@ -159,9 +159,9 @@ class WebSocketManager:
         
         # Send initial status
         await self._send_status(websocket, "connected", {
-            "transcription_active": self.transcriber.is_processing,
-            "llm_active": self.llm_client.is_processing,
-            "tts_active": self.tts_client.is_processing
+            "transcription_active": getattr(self.transcriber, "is_processing", False),
+            "llm_active": bool(self.llm_client and self.llm_client.is_processing),
+            "tts_active": bool(self.tts_client and self.tts_client.is_processing)
         })
         
         logger.info(f"Client connected. Active connections: {len(self.active_connections)}")
@@ -224,7 +224,7 @@ class WebSocketManager:
             audio_array = np.frombuffer(audio_data, dtype=np.uint8)
             
             # Interrupt any ongoing TTS playback
-            if self.tts_client.is_processing:
+            if self.tts_client and self.tts_client.is_processing:
                 logger.info("Interrupting TTS playback due to new speech")
                 self.interrupt_playback.set()
                 
@@ -1187,9 +1187,9 @@ class WebSocketManager:
 
 async def websocket_endpoint(
     websocket: WebSocket,
-    transcriber: WhisperTranscriber,
-    llm_client: LLMClient,
-    tts_client: TTSClient
+    transcriber,
+    llm_client: Optional[LLMClient],
+    tts_client: Optional[TTSClient]
 ):
     """
     FastAPI WebSocket endpoint.

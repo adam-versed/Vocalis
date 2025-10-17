@@ -120,7 +120,16 @@ export class WebSocketService {
   private isInGreetingFlow: boolean = false;
 
   constructor(
-    url: string = 'ws://localhost:8000/ws', 
+    url: string = ((): string => {
+      try {
+        if (typeof window !== 'undefined' && window.location) {
+          const isSecure = window.location.protocol === 'https:';
+          const proto = isSecure ? 'wss' : 'ws';
+          return `${proto}://${window.location.host}/ws`;
+        }
+      } catch {}
+      return 'ws://127.0.0.1:8000/ws';
+    })(), 
     autoReconnect: boolean = true,
     reconnectInterval: number = 3000,
     maxReconnectAttempts: number = 5

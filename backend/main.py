@@ -15,12 +15,14 @@ from . import config
 
 # Import services
 from .services.transcription import WhisperTranscriber
+from .services.zai_transcription import ZaiTranscriber
 from .services.llm import LLMClient
 from .services.tts import TTSClient
 from .services.vision import vision_service
 
 # Import routes
 from .routes.websocket import websocket_endpoint
+from .routes.tts_local import router as tts_local_router
 
 # Configure logging
 logging.basicConfig(
@@ -48,23 +50,36 @@ async def lifespan(app: FastAPI):
     
     global transcription_service, llm_service, tts_service
     
-    # Initialize transcription service
-    transcription_service = WhisperTranscriber(
-        model_size=cfg["whisper_model"],
-        sample_rate=cfg["audio_sample_rate"]
-    )
+    # Initialize transcription service (switchable)
+    if cfg.get("asr_provider") == "zai":
+        if not config.ZAI_API_KEY:
+            raise RuntimeError("ASR_PROVIDER=zai requires ZAI_API_KEY")
+        transcription_service = ZaiTranscriber(
+            api_base=cfg["zai_api_base"],
+            api_key=config.ZAI_API_KEY,
+            model=cfg["zai_asr_model"],
+            language=cfg["zai_asr_language"],
+            timeout=cfg["zai_asr_timeout"],
+        )
+    else:
+        transcription_service = WhisperTranscriber(
+            model_size=cfg["whisper_model"],
+            sample_rate=cfg["audio_sample_rate"]
+        )
     
     # Initialize LLM service
-    llm_service = LLMClient(
-        api_endpoint=cfg["llm_api_endpoint"]
-    )
+    llm_service = LLMClient(api_endpoint=cfg["llm_api_endpoint"]) if cfg.get("llm_enabled") else None
     
     # Initialize TTS service
-    tts_service = TTSClient(
-        api_endpoint=cfg["tts_api_endpoint"],
-        model=cfg["tts_model"],
-        voice=cfg["tts_voice"],
-        output_format=cfg["tts_format"]
+    tts_service = (
+        TTSClient(
+            api_endpoint=cfg["tts_api_endpoint"],
+            model=cfg["tts_model"],
+            voice=cfg["tts_voice"],
+            output_format=cfg["tts_format"],
+        )
+        if cfg.get("tts_enabled")
+        else None
     )
     
     # Initialize vision service (will download model if not cached)
@@ -90,6 +105,9 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan
 )
+
+# Local TTS route (optional)
+app.include_router(tts_local_router)
 
 # Configure CORS
 app.add_middleware(
@@ -137,13 +155,13 @@ async def health_check():
 @app.get("/config")
 async def get_full_config():
     """Get full configuration."""
-    if not all([transcription_service, llm_service, tts_service]) or not vision_service.is_ready():
+    if not transcription_service or not vision_service.is_ready():
         raise HTTPException(status_code=503, detail="Services not initialized")
     
     return {
         "transcription": transcription_service.get_config(),
-        "llm": llm_service.get_config(),
-        "tts": tts_service.get_config(),
+        "llm": (llm_service.get_config() if llm_service else {"enabled": False}),
+        "tts": (tts_service.get_config() if tts_service else {"enabled": False}),
         "system": config.get_config()
     }
 

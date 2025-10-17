@@ -77,10 +77,10 @@ export class AudioService {
   
   // Voice detection parameters
   private isVoiceDetected: boolean = false;
-  private voiceThreshold: number = 0.01; // Adjust based on testing
-  private silenceTimeout: number = 1000; // ms to keep recording after voice drops below threshold
+  private voiceThreshold: number = 0.005; // Slightly more sensitive
+  private silenceTimeout: number = 800; // ms to keep recording after voice drops below threshold
   private lastVoiceTime: number = 0;
-  private minRecordingLength: number = 1000; // Minimum ms of audio to send
+  private minRecordingLength: number = 600; // Minimum ms of audio to send
 
   constructor(config: Partial<AudioConfig> = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config };
